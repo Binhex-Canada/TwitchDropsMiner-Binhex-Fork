@@ -11,11 +11,13 @@ This application allows you to AFK mine timed Twitch drops, without having to wo
 - **Rosetta:** not needed. The app and every library inside it are native arm64.
 - **Signing:** the app isn't signed with an Apple Developer ID or notarized, so macOS blocks the first launch. See [Notes about the macOS build](#notes-about-the-macos-build) for the one-time fix.
 - **Your data:** settings, login and cache live in `~/Library/Application Support/TwitchDropsMiner`, so replacing the app with a new version keeps them.
+- **Browser:** logging in needs Google Chrome installed (Chromium, Brave or Microsoft Edge also work).
 
-### What this fork changes (v16.0.4-mac-arm64):
+### What this fork changes (v16.0.5-mac-arm64):
 
-- **Stops wasting time on campaigns that earn nothing** (Settings toggle, on by default): Twitch doesn't tell the miner whether your account is linked for campaigns you haven't started, so it used to assume it was. Now, if a never-started campaign gets no progress confirmed by Twitch for 10 minutes of watching, it's set aside for 3 hours and the next campaign is mined instead. You get a message with the account link, the Inventory tab shows "No progress - check linking", and it's only mined again earlier if there's nothing else to mine. Pressing Reload in Settings gives every campaign a fresh try.
-- The Inventory tab says "Link status unknown" instead of "Linked" when the link state is only assumed.
+- **New login through your browser** (from upstream): Twitch stopped giving out login codes to the Android app client, and the TV client this fork switched to gets no campaign list from Twitch. The app now logs in as the Android app again, by opening a Chrome window on the Twitch login page; once you've logged in, the window closes by itself. Updating from 16.0.4 or older asks you to log in once more.
+- **Campaign list and link status straight from Twitch again:** with the new login, Twitch returns every campaign and whether your account is linked, so the third-party catalog (`drops.sunkwi.com`) is no longer contacted.
+- **Stops wasting time on campaigns that earn nothing** (Settings toggle, on by default): if a never-started campaign gets no progress confirmed by Twitch for 10 minutes of watching, it's set aside for 3 hours and the next campaign is mined instead. You get a message with the account link, the Inventory tab shows "No progress - check linking", and it's only mined again earlier if there's nothing else to mine. Pressing Reload in Settings gives every campaign a fresh try.
 - **New tab switcher:** the Main / Inventory / Settings / Help tabs are now a single capsule-shaped switcher, replacing the native tabs that looked like overlapping buttons in dark mode. The Help tab also links to this fork's repository.
 - **New progress bars:** rounded, moving smoothly through each minute instead of jumping, green when complete, with the campaign bar split into one segment per drop. Minutes the miner has only guessed (Twitch hasn't confirmed them yet) are drawn in a lighter shade.
 - Native macOS arm64 build, packaged as a one-dir `.app` for faster startup.
@@ -27,7 +29,6 @@ This application allows you to AFK mine timed Twitch drops, without having to wo
 - **Smarter campaign picking:** campaigns whose drops can no longer finish before they end are skipped when something else can be mined (on by default, can be turned off in Settings; patch by [@kdcao1](https://github.com/kdcao1), from upstream [PR #1202](https://github.com/DevilXD/TwitchDropsMiner/pull/1202)).
 - **Keeps your Mac awake while mining** (Settings toggle, on by default): the display can still sleep, but the Mac won't idle-sleep and stop mining. App Nap is also disabled, so macOS doesn't throttle the miner while its window is hidden.
 - The app and its About / Get Info panel now show the real version, and the build is pinned to arm64.
-- **More reliable campaign list:** Twitch returns no campaigns to this client, so the list comes from a third-party public catalog (`drops.sunkwi.com`, via PR #1180). It now retries on failure and keeps the last good copy on disk, so an outage no longer hides campaigns. Only public campaign metadata is requested; no login or account data is sent to it.
 
 ### How It Works:
 
@@ -47,7 +48,7 @@ Every several seconds, the application pretends to watch a particular stream by 
 ### Usage:
 
 - Download and unzip [the latest release](https://github.com/DevilXD/TwitchDropsMiner/releases) - it's recommended to keep it in the folder it comes in.
-- Run it and login/connect the miner to your Twitch account by using the in-app login form.
+- Run it and log in to your Twitch account in the Chrome window it opens; the window closes by itself once you're logged in.
 - After a successful login, the app should fetch a list of all available campaigns and games you can mine drops for - you can then select and add games of choice to the Priority List available on the Settings tab, and then press on the `Reload` button to start processing. It will fetch a list of all applicable streams it can watch, and start mining right away. You can also manually switch to a different channel as needed.
 - If you wish to keep the miner occupied with mining anything it can, beyond what you've selected via the Priority List, you can use the Priority Mode setting to specify the mining order for the rest of the games.
 - Make sure to link your Twitch account to game accounts on the [campaigns page](https://www.twitch.tv/drops/campaigns), to enable more games to be mined.

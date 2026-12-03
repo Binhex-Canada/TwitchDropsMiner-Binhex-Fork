@@ -1,1 +1,1 @@
-__version__ = "16.0.4-mac-arm64"
+__version__ = "16.0.5-mac-arm64"
