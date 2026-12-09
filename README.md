@@ -58,9 +58,20 @@ Every several seconds, the application pretends to watch a particular stream by 
 
 ### Pictures:
 
-![Main](https://user-images.githubusercontent.com/4180725/164298155-c0880ad7-6423-4419-8d73-f3c053730a1b.png)
-![Inventory](https://user-images.githubusercontent.com/4180725/164298315-81cae0d2-24a4-4822-a056-154fd763c284.png)
-![Settings](https://user-images.githubusercontent.com/4180725/164298391-b13ad40d-3881-436c-8d4c-34e2bbe33a78.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
+  <img alt="Main tab: mining a drop, with campaign and drop progress and the channel list" src="docs/screenshots/main-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inventory-dark.png">
+  <img alt="Inventory tab: a campaign with its drops, one claimed and one in progress" src="docs/screenshots/inventory-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
+  <img alt="Settings tab: general options, priority list and exclude list" src="docs/screenshots/settings-light.png">
+</picture>
 
 ### Notes:
 
