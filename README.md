@@ -13,8 +13,11 @@ This application allows you to AFK mine timed Twitch drops, without having to wo
 - **Your data:** settings, login and cache live in `~/Library/Application Support/TwitchDropsMiner`, so replacing the app with a new version keeps them.
 - **Browser:** logging in needs Google Chrome installed (Chromium, Brave or Microsoft Edge also work).
 
-### What this fork changes (v16.0.5-mac-arm64):
+### What this fork changes (v16.0.6-mac-arm64):
 
+- **Remembers the window's position and size** between launches, on any connected display. If that display is gone, the window opens in the default spot instead (idea from [Nagyhoho1234's fork](https://github.com/Nagyhoho1234/TwitchDropsMiner)).
+- **Your login is better protected:** the cookies file that holds your Twitch login, and the settings file, can now only be read by your own macOS user account, and debug logs no longer contain your login token, passwords or proxy credentials. Settings are also written fully to disk before replacing the old file, so a crash can't leave it empty (from [shaolinnexus's fork](https://github.com/shaolinnexus/TwitchDropsMiner)).
+- **Waits when Twitch says "too many requests"** and tries again (after the delay Twitch asks for, if it gives one), instead of treating it as a failed request (from [shaolinnexus's fork](https://github.com/shaolinnexus/TwitchDropsMiner)).
 - **New login through your browser** (from upstream): Twitch stopped giving out login codes to the Android app client, and the TV client this fork switched to gets no campaign list from Twitch. The app now logs in as the Android app again, by opening a Chrome window on the Twitch login page; once you've logged in, the window closes by itself. Updating from 16.0.4 or older asks you to log in once more.
 - **Campaign list and link status straight from Twitch again:** with the new login, Twitch returns every campaign and whether your account is linked, so the third-party catalog (`drops.sunkwi.com`) is no longer contacted.
 - **Stops wasting time on campaigns that earn nothing** (Settings toggle, on by default): if a never-started campaign gets no progress confirmed by Twitch for 10 minutes of watching, it's set aside for 3 hours and the next campaign is mined instead. You get a message with the account link, the Inventory tab shows "No progress - check linking", and it's only mined again earlier if there's nothing else to mine. Pressing Reload in Settings gives every campaign a fresh try.
