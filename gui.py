@@ -1301,6 +1301,8 @@ class TrayIcon:
             self._start()
         else:
             self.icon.visible = True
+        # remember the window position before hiding it, in case the app is quit from the tray
+        self._manager._save_window_geometry()
         self._manager._root.withdraw()
 
     def restore(self):
@@ -2919,6 +2921,8 @@ class GUIManager:
         # clamp minimum window size (update geometry first)
         root.update_idletasks()
         root.minsize(width=root.winfo_reqwidth(), height=root.winfo_reqheight())
+        # restore the window position and size from the last session
+        self._restore_window_geometry()
         # register logging handler
         self._handler = _TKOutputHandler(self)
         self._handler.setFormatter(OUTPUT_FORMATTER)
@@ -3058,11 +3062,93 @@ class GUIManager:
 
         self._poll_task = None
 
+    def _screen_areas(self) -> list[tuple[int, int, int, int]]:
+        """
+        Returns the usable (x, y, width, height) area of every connected screen,
+        in Tk's coordinates: origin at the top-left corner of the main screen, y going down.
+        """
+        root = self._root
+        if sys.platform == "darwin":
+            with suppress(Exception):
+                screens = AppKit.NSScreen.screens()
+                # Cocoa's origin is the bottom-left corner of the main screen, with y going up.
+                # The visible frame leaves out the menu bar and the Dock.
+                main_height = screens[0].frame().size.height
+                areas: list[tuple[int, int, int, int]] = []
+                for screen in screens:
+                    frame = screen.visibleFrame()
+                    areas.append((
+                        round(frame.origin.x),
+                        round(main_height - frame.origin.y - frame.size.height),
+                        round(frame.size.width),
+                        round(frame.size.height),
+                    ))
+                if areas:
+                    return areas
+        elif sys.platform == "win32":
+            # Tk's virtual root doesn't span multiple monitors on Windows, so ask Windows directly
+            metrics = ctypes.windll.user32.GetSystemMetrics
+            # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+            width, height = metrics(78), metrics(79)
+            if width > 0 and height > 0:
+                return [(metrics(76), metrics(77), width, height)]
+        width, height = root.winfo_vrootwidth(), root.winfo_vrootheight()
+        if width > 1 and height > 1:
+            return [(root.winfo_vrootx(), root.winfo_vrooty(), width, height)]
+        return [(0, 0, root.winfo_screenwidth(), root.winfo_screenheight())]
+
+    def _restore_window_geometry(self) -> None:
+        """
+        Applies the window position and size saved from the last session, as long as
+        the window's title bar still lands on a connected screen. Otherwise (the screen
+        was disconnected, or the setting holds garbage), the default placement is kept.
+        """
+        match = re.fullmatch(
+            r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", self._twitch.settings.window_geometry
+        )
+        if match is None:
+            return
+        width, height, x, y = map(int, match.groups())
+        # enough of the title bar has to stay on the screen to drag the window back into view
+        margin = 40
+        # the title bar may sit right under the menu bar, allow for rounding there
+        top_slack = 10
+        for area_x, area_y, area_width, area_height in self._screen_areas():
+            if (
+                area_x + margin - width <= x <= area_x + area_width - margin
+                and area_y - top_slack <= y <= area_y + area_height - margin
+            ):
+                # never make the window larger than the screen it's on
+                width = min(width, area_width)
+                height = min(height, area_height)
+                self._root.geometry(f"{width}x{height}+{x}+{y}")
+                return
+
+    def _save_window_geometry(self) -> None:
+        """
+        Stores the current window position and size, to be restored on the next run.
+        Skipped while the window is hidden, minimized, zoomed or full screen,
+        so that the last normal position isn't overwritten.
+        """
+        root = self._root
+        try:
+            if root.state() != "normal" or root.attributes("-fullscreen"):
+                return
+            geometry: str = root.wm_geometry().lstrip('=')
+        except tk.TclError:
+            # the window doesn't exist anymore
+            return
+        if geometry != self._twitch.settings.window_geometry:
+            self._twitch.settings.window_geometry = geometry
+
     def close(self, *args) -> int:
         """
         Requests the GUI application to close.
         The window itself will be closed in the closing sequence later.
         """
+        # remember the window position and size for the next run,
+        # while the window still exists (the settings are saved right away)
+        self._save_window_geometry()
         self._close_requested.set()
         # notify client we're supposed to close
         self._twitch.close()

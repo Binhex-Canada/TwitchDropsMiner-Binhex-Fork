@@ -25,6 +25,7 @@ class SettingsFile(TypedDict):
     skip_unfinishable: bool
     skip_stalled: bool
     keep_awake: bool
+    window_geometry: str
     priority_mode: PriorityMode
 
 
@@ -42,6 +43,7 @@ default_settings: SettingsFile = {
     "skip_unfinishable": True,
     "skip_stalled": True,
     "keep_awake": True,
+    "window_geometry": "",
     "priority_mode": PriorityMode.PRIORITY_ONLY,
 }
 
@@ -69,6 +71,7 @@ class Settings:
     skip_unfinishable: bool
     skip_stalled: bool
     keep_awake: bool
+    window_geometry: str
     priority_mode: PriorityMode
 
     PASSTHROUGH = ("_settings", "_args", "_altered")
