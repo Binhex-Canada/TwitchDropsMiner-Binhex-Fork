@@ -15,6 +15,9 @@ This application allows you to AFK mine timed Twitch drops, without having to wo
 
 ### What's new in 16.0.8
 
+See the [changelog](CHANGELOG.md) for the full release notes.
+
+- Updated Pillow from 12.3.0 to 13.0.0 and setuptools from 84.0.0 to 84.2.1. The app bundles Python 3.12.16.
 - Progress corrections stay between zero and the required minutes. Excluded games stay hidden even if they are also on your priority list, unless you turn on the excluded-games filter.
 - Fixed stale channel highlights during reload, duplicate list selections, invalid proxy ports and background tasks left waiting on shutdown.
 - The watched channel now has readable text in both themes. The minimum window size follows theme changes.
@@ -101,7 +104,7 @@ Every several seconds, the application pretends to watch a particular stream by 
 > The time remaining timer always countdowns a single minute and then stops - it is then restarted only after the application redetermines the remaining time. This "redetermination" can happen at any time Twitch decides to report on the drop's progress, but not later than 20 seconds after the timer reaches zero. The seconds timer is only an approximation and does not represent nor affect actual mining speed. The time variations are due to Twitch sometimes not reporting drop progress at all, or reporting progress for the wrong drop - these cases have all been accounted for in the application though.
 
 > [!NOTE]  
-> The source code requires Python 3.10 or higher to run.
+> The source code requires Python 3.11 or higher to run. The ARM64 build uses Python 3.12.
 
 ### Notes about the macOS build:
 
