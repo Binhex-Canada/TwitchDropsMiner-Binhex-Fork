@@ -43,6 +43,7 @@ if beta:
 
 # (source_path, dest_path, required)
 to_add: list[tuple[Path, str, bool]] = [
+    (Path("LICENSE"), ".", True),
     # icon files
     (Path("icons/pickaxe.ico"), "./icons", True),
     (Path("icons/active.ico"), "./icons", True),

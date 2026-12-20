@@ -10,6 +10,7 @@ import string
 import asyncio
 import subprocess
 import logging
+from logging.handlers import RotatingFileHandler
 import traceback
 import webbrowser
 import tkinter as tk
@@ -72,6 +73,22 @@ def format_traceback(exc: BaseException, **kwargs: Any) -> str:
     Any additional `**kwargs` are passed to the underlaying `traceback.format_exception`.
     """
     return ''.join(traceback.format_exception(type(exc), exc, **kwargs))
+
+
+def rotating_log_handler(path: Path) -> RotatingFileHandler:
+    """Keep the active log and three previous 5 MiB files, created owner-only."""
+    return _PrivateLogHandler(path, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf8")
+
+
+class _PrivateLogHandler(RotatingFileHandler):
+    def _open(self):
+        def private_file(name, flags):
+            fd = os.open(name, flags, 0o600)
+            if os.name == "posix":
+                os.fchmod(fd, 0o600)
+            return fd
+
+        return open(self.baseFilename, self.mode, encoding=self.encoding, opener=private_file)
 
 
 def lock_file(path: Path) -> tuple[bool, io.TextIOWrapper]:

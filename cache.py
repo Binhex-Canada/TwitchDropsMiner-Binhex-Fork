@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 from datetime import datetime, timedelta, timezone
 
 import io
@@ -53,10 +54,8 @@ class ImageCache:
             self._hashes = default_database.copy()
         self._images: OrderedDict[ImageHash, Image] = OrderedDict()
         self._photos: OrderedDict[tuple[ImageHash, ImageSize], PhotoImage] = OrderedDict()
-        # Serialize duplicate requests for the same URL, but allow unrelated
-        # campaign/reward images to download concurrently. The old single global
-        # lock made every visible image wait for all previous images.
-        self._url_locks: dict[URLType, asyncio.Lock] = {}
+        # Only live downloads are retained. All sizes of one URL share a decode.
+        self._pending: dict[URLType, asyncio.Task[tuple[ImageHash, Image] | None]] = {}
         self._altered: bool = False
         # cleanup the URLs
         hash_counts: dict[ImageHash, int] = {}
@@ -65,7 +64,8 @@ class ImageCache:
             img_hash = hash_dict["hash"]
             if img_hash not in hash_counts:
                 hash_counts[img_hash] = 0
-            if now >= hash_dict["expires"]:
+            # Older builds cached the white error tile under this average hash.
+            if now >= hash_dict["expires"] or img_hash == "f" * 25 + ".png":
                 del self._hashes[url]
                 self._altered = True
             else:
@@ -90,57 +90,72 @@ class ImageCache:
     def _new_expires(self) -> datetime:
         return datetime.now(timezone.utc) + self.LIFETIME
 
-    def _hash(self, image: Image) -> ImageHash:
-        pixel_data = list(
-            image.resize((10, 10), Image_module.Resampling.LANCZOS).convert('L').getdata()
-        )
-        avg_pixel = sum(pixel_data) / len(pixel_data)
-        bits = ''.join('1' if px >= avg_pixel else '0' for px in pixel_data)
-        return ImageHash(f"{int(bits, 2):x}.png")
+    def _remember(self, key: ImageHash, image: Image) -> None:
+        self._images[key] = image
+        self._images.move_to_end(key)
+        while len(self._images) > self.MAX_MEMORY_IMAGES:
+            self._images.popitem(last=False)
+
+    def _cached(self, url: URLType) -> tuple[ImageHash, Image] | None:
+        entry = self._hashes.get(url)
+        if entry is None:
+            return None
+        key = entry["hash"]
+        image = self._images.get(key)
+        if image is None:
+            try:
+                image = Image_module.open(CACHE_PATH / key)
+                image.load()
+            except (OSError, ValueError):
+                del self._hashes[url]
+                self._altered = True
+                return None
+            self._remember(key, image)
+        else:
+            self._images.move_to_end(key)
+        entry["expires"] = self._new_expires()
+        self._altered = True
+        return key, image
+
+    async def _download(self, url: URLType) -> tuple[ImageHash, Image] | None:
+        try:
+            async with self._twitch.request("GET", url) as response:
+                if response.status != 200:
+                    return None
+                data = await response.read()
+            image = Image_module.open(io.BytesIO(data))
+            image.load()
+        except Exception:
+            # Transient HTTP and decode failures must never become persistent artwork.
+            return None
+
+        # The old luminance hash collided for unrelated flat-colour icons.
+        key = ImageHash(hashlib.sha256(data).hexdigest() + ".png")
+        if image.mode not in ("RGB", "RGBA"):
+            image = image.convert("RGBA")
+        self._remember(key, image)
+        try:
+            image.save(CACHE_PATH / key)
+        except OSError:
+            return key, image  # The image is still usable if the disk is full.
+        self._hashes[url] = {"hash": key, "expires": self._new_expires()}
+        self._altered = True
+        return key, image
 
     async def get(self, url: URLType, size: ImageSize | None = None) -> PhotoImage:
-        url_lock = self._url_locks.setdefault(url, asyncio.Lock())
-        async with url_lock:
-            image: Image | None = None
-            if url in self._hashes:
-                img_hash = self._hashes[url]["hash"]
-                self._hashes[url]["expires"] = self._new_expires()
-                if img_hash in self._images:
-                    image = self._images[img_hash]
-                    self._images.move_to_end(img_hash)
-                else:
-                    try:
-                        loaded = Image_module.open(CACHE_PATH / img_hash)
-                        loaded.load()  # force full decode so broken data is caught here
-                        self._images[img_hash] = image = loaded
-                        self._images.move_to_end(img_hash)
-                        while len(self._images) > self.MAX_MEMORY_IMAGES:
-                            self._images.popitem(last=False)
-                    except (FileNotFoundError, Image_module.UnidentifiedImageError, OSError):
-                        pass
-            if image is None:
-                try:
-                    async with self._twitch.request("GET", url) as response:
-                        if response.status != 404:
-                            image = Image_module.open(io.BytesIO(await response.read()))
-                except Exception:
-                    pass
-                if image is None:
-                    # use a blank white image as a fallback
-                    image = Image_module.new("RGB", (10, 10), (255, 255, 255))
-                img_hash = self._hash(image)
-                self._images[img_hash] = image
-                self._images.move_to_end(img_hash)
-                while len(self._images) > self.MAX_MEMORY_IMAGES:
-                    self._images.popitem(last=False)
-                image.save(CACHE_PATH / img_hash)
-                self._hashes[url] = {
-                    "hash": img_hash,
-                    "expires": self._new_expires()
-                }
-        # NOTE: If self._hashes ever stops being updated in both above if cases,
-        # this will need to be moved
-        self._altered = True
+        result = self._cached(url)
+        if result is None:
+            task = self._pending.get(url)
+            if task is None:
+                task = asyncio.create_task(self._download(url))
+                self._pending[url] = task
+                task.add_done_callback(lambda _: self._pending.pop(url, None))
+            # Closing one campaign card must not cancel another card's download.
+            result = await asyncio.shield(task)
+        if result is None:
+            blank = Image_module.new("RGB", size or (10, 10), "white")
+            return PhotoImage(master=self._root, image=blank)
+        img_hash, image = result
         if size is None:
             size = image.size
         photo_key = (img_hash, size)

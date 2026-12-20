@@ -7,13 +7,24 @@ This application allows you to AFK mine timed Twitch drops, without having to wo
 ### Compatibility:
 
 - **Mac:** Apple Silicon only (M1 or newer). Intel Macs are not supported.
-- **macOS:** macOS 27 or newer; tested on macOS 27.2. The Python, Tk and OpenSSL libraries inside the app are built for macOS 27, so it won't start on older versions.
+- **macOS:** macOS 27 or newer; tested on macOS 27.3. The Python, Tk and OpenSSL libraries inside the app are built for macOS 27, so it won't start on older versions.
 - **Rosetta:** not needed. The app and every library inside it are native arm64.
 - **Signing:** the app isn't signed with an Apple Developer ID or notarized, so macOS blocks the first launch. See [Notes about the macOS build](#notes-about-the-macos-build) for the one-time fix.
 - **Your data:** settings, login and cache live in `~/Library/Application Support/TwitchDropsMiner`, so replacing the app with a new version keeps them.
 - **Browser:** logging in needs Google Chrome installed (Chromium, Brave or Microsoft Edge also work).
 
-### What this fork changes (v16.0.6-mac-arm64):
+### What's new in 16.0.8
+
+- Progress corrections stay between zero and the required minutes. Excluded games stay hidden even if they are also on your priority list, unless you turn on the excluded-games filter.
+- Fixed stale channel highlights during reload, duplicate list selections, invalid proxy ports and background tasks left waiting on shutdown.
+- The watched channel now has readable text in both themes. The minimum window size follows theme changes.
+- Cards requesting the same artwork share a download. Closing one card leaves the others running. Missing or broken images can be retried, and different solid-color icons stay distinct.
+- Optional file logging rotates at 5 MiB and keeps three backups.
+- Automated regression tests run before packaging in GitHub Actions using Python 3.12.
+
+Thanks to [Noa3](https://github.com/Noa3) for the fixes proposed in [#1244](https://github.com/DevilXD/TwitchDropsMiner/pull/1244) and [#1242](https://github.com/DevilXD/TwitchDropsMiner/pull/1242). The shared image download and log rotation work also draws on ideas from [#1222](https://github.com/DevilXD/TwitchDropsMiner/pull/1222).
+
+### Earlier changes in this fork
 
 - **Remembers the window's position and size** between launches, on any connected display. If that display is gone, the window opens in the default spot instead (idea from [Nagyhoho1234's fork](https://github.com/Nagyhoho1234/TwitchDropsMiner)).
 - **Your login is better protected:** the cookies file that holds your Twitch login, and the settings file, can now only be read by your own macOS user account, and debug logs no longer contain your login token, passwords or proxy credentials. Settings are also written fully to disk before replacing the old file, so a crash can't leave it empty (from [shaolinnexus's fork](https://github.com/shaolinnexus/TwitchDropsMiner)).

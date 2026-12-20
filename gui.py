@@ -980,7 +980,6 @@ class ChannelList:
         scroll.grid(column=1, row=1, sticky="ns")
         self._font = Font(frame, manager._style.lookup("Treeview", "font"))
         self._const_width: set[str] = set()
-        table.tag_configure("watching", background="gray70")
         table.bind("<Button-1>", self._disable_column_resize)
         table.bind("<<TreeviewSelect>>", self._selected)
         self._add_column("#0", '', width=0)
@@ -1112,6 +1111,11 @@ class ChannelList:
             self._adjust_width(cid, value)
         self._table.insert(parent='', index="end", iid=iid, values=to_insert)
 
+    def configure_theme(self, *, dark: bool, fg: str) -> None:
+        self._table.tag_configure(
+            "watching", background="#384b60" if dark else "#c6e1fa", foreground=fg
+        )
+
     def clear_watching(self):
         for iid in self._table.tag_has("watching"):
             self._table.item(iid, tags='')
@@ -1119,6 +1123,8 @@ class ChannelList:
     def set_watching(self, channel: Channel):
         self.clear_watching()
         iid = channel.iid
+        if iid not in self._channel_map:
+            return  # The list can be temporarily empty during a refresh.
         self._table.item(iid, tags="watching")
         self._table.see(iid)
 
@@ -1608,7 +1614,7 @@ class InventoryOverview:
             and (
                 excluded or (
                     campaign.game.name not in self._settings.exclude
-                    and not priority_only or campaign.game.name in self._settings.priority
+                    and (not priority_only or campaign.game.name in self._settings.priority)
                 )
             )
             and (finished or not campaign.finished)
@@ -2101,8 +2107,12 @@ class InventoryOverview:
 def proxy_validate(entry: PlaceholderEntry, settings: Settings) -> bool:
     raw_url = entry.get().strip()
     entry.replace(raw_url)
-    url = URL(raw_url)
-    valid = url.host is not None and url.port is not None
+    try:
+        url = URL(raw_url)
+        valid = url.host is not None and url.port is not None
+    except ValueError:
+        # Tk disables subsequent validation when a callback raises.
+        valid = False
     if not valid:
         entry.clear()
         url = URL()
@@ -2596,6 +2606,7 @@ class SettingsPanel:
             self.update_priority_choices()
         else:
             # already there, set the selection on it
+            self._priority_list.selection_clear(0, "end")
             self._priority_list.selection_set(existing_idx)
             self._priority_list.see(existing_idx)
 
@@ -2677,6 +2688,7 @@ class SettingsPanel:
             else:
                 # something went horribly wrong and it's not there after all - just return
                 return
+            self._exclude_list.selection_clear(0, "end")
             self._exclude_list.selection_set(existing_idx)
             self._exclude_list.see(existing_idx)
 
@@ -2918,11 +2930,6 @@ class GUIManager:
         help_frame = ttk.Frame(root_frame, padding=8)
         self.help = HelpTab(self, help_frame)
         self.tabs.add_tab(help_frame, name=_("gui", "tabs", "help"))
-        # clamp minimum window size (update geometry first)
-        root.update_idletasks()
-        root.minsize(width=root.winfo_reqwidth(), height=root.winfo_reqheight())
-        # restore the window position and size from the last session
-        self._restore_window_geometry()
         # register logging handler
         self._handler = _TKOutputHandler(self)
         self._handler.setFormatter(OUTPUT_FORMATTER)
@@ -2960,6 +2967,7 @@ class GUIManager:
         except Exception:
             self._orig_theme_name = ''
         self.apply_theme(self._twitch.settings.dark_mode)
+        self._restore_window_geometry()
         # stay hidden in tray if needed, otherwise show the window when everything's ready
         if self._twitch.settings.tray and sys.platform != "darwin":
             # NOTE: this starts the tray icon thread
@@ -3012,14 +3020,16 @@ class GUIManager:
     async def coro_unless_closed(self, coro: abc.Awaitable[_T]) -> _T:
         # In Python 3.11, we need to explicitly wrap awaitables
         tasks = [asyncio.ensure_future(coro), asyncio.ensure_future(self._close_requested.wait())]
-        done: set[asyncio.Task[Any]]
-        pending: set[asyncio.Task[Any]]
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         if self._close_requested.is_set():
             raise ExitRequest()
-        return await next(iter(done))
+        return await tasks[0]
 
     def prevent_close(self):
         self._close_requested.clear()
@@ -3398,6 +3408,7 @@ class GUIManager:
         )
         # Inventory canvas
         self.inv.configure_theme(bg=bg)
+        self.channels.configure_theme(dark=dark, fg=fg)
         # Tab switcher (macOS)
         self.tabs.configure_theme(
             # the system color follows the light/dark appearance, like the window around it
@@ -3447,6 +3458,10 @@ class GUIManager:
         else:
             # Reset to system default title bar color
             self._set_title_bar_color(0xFFFFFFFF)
+
+        # Tk measures the widgets again when the palette and fonts change.
+        self._root.update_idletasks()
+        self._root.minsize(self._root.winfo_reqwidth(), self._root.winfo_reqheight())
 
 
 ###################
@@ -3582,6 +3597,7 @@ if __name__ == "__main__":
                 dark_mode=False,
                 alter=lambda: None,
                 language="English",
+                window_geometry="",
                 autostart_tray=False,
                 exclude={"Lit Game"},
                 tray_notifications=True,

@@ -27,7 +27,7 @@ if __name__ == "__main__":
     from settings import Settings
     from version import __version__
     from exceptions import CaptchaRequired
-    from utils import lock_file, resource_path, set_root_icon
+    from utils import rotating_log_handler, lock_file, resource_path, set_root_icon
     from constants import LOGGING_LEVELS, SELF_PATH, FILE_FORMATTER, LOG_PATH, LOCK_PATH
 
     if TYPE_CHECKING:
@@ -151,7 +151,7 @@ if __name__ == "__main__":
         logger = logging.getLogger("TwitchDrops")
         logger.setLevel(settings.logging_level)
         if settings.log:
-            handler = logging.FileHandler(LOG_PATH)
+            handler = rotating_log_handler(LOG_PATH)
             handler.setFormatter(FILE_FORMATTER)
             logger.addHandler(handler)
         logging.getLogger("TwitchDrops.gql").setLevel(settings.debug_gql)
@@ -196,9 +196,8 @@ if __name__ == "__main__":
         client.gui.close_window()
         sys.exit(exit_status)
 
+    success, file = lock_file(LOCK_PATH)
     try:
-        # use lock_file to check if we're not already running
-        success, file = lock_file(LOCK_PATH)
         if not success:
             # already running - exit
             sys.exit(3)
