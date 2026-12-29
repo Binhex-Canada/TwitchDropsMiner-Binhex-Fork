@@ -143,12 +143,16 @@ PING_INTERVAL = timedelta(minutes=3)
 PING_TIMEOUT = timedelta(seconds=10)
 ONLINE_DELAY = timedelta(seconds=120)
 WATCH_INTERVAL = timedelta(seconds=20)
+# time limit for everything that has to be requested to watch a channel once
+WATCH_TIMEOUT = timedelta(seconds=60)
 # how long a campaign that earned no progress is set aside for, before it's tried again
 STALL_BENCH = timedelta(hours=3)
 # a progress confirmation this recent means Twitch is crediting something right now
 STALL_CONFIRM_WINDOW = timedelta(minutes=2)
 # Strings
 WINDOW_TITLE = f"Twitch Drops Miner (Binhex-Fork) v{__version__}"
+ORIGINAL_URL = "https://github.com/DevilXD/TwitchDropsMiner"
+FORK_URL = "https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork"
 # Logging
 LOGGING_LEVELS = {
     0: logging.ERROR,

@@ -13,7 +13,7 @@ import aiohttp
 from yarl import URL
 
 from utils import Game, json_minify, isonow
-from exceptions import MinerException, RequestException
+from exceptions import GQLException, GQLRequestRefused, MinerException, RequestException
 from constants import CALL, GQL_QUERIES, ONLINE_DELAY, URLType, GQLQuery
 
 if TYPE_CHECKING:
@@ -119,10 +119,22 @@ class Stream:
         if self._stream_url is not None:
             return self._stream_url
         # get the stream playback access token from GQL
-        playback_token_response: JsonType = await self.channel._twitch.gql_request(
-            GQL_QUERIES["PlaybackAccessToken"].with_variables({"login": self.channel._login})
-        )
-        token_data: JsonType = playback_token_response["data"]["streamPlaybackAccessToken"]
+        token_data: JsonType | None = None
+        try:
+            playback_token_response: JsonType = await self.channel._twitch.gql_request(
+                GQL_QUERIES["PlaybackAccessToken"].with_variables({"login": self.channel._login})
+            )
+            token_data = playback_token_response["data"]["streamPlaybackAccessToken"]
+        except GQLRequestRefused:
+            # this isn't about the channel, skipping it would only hide the problem
+            raise
+        except GQLException as exc:
+            logger.error(f"Stream access error for {self.channel.name}: {exc}")
+        if token_data is None:
+            # one refused stream isn't a reason to stop mining: switch to another channel
+            logger.warning(f"Twitch gave no access to the stream: {self.channel.name}")
+            self.channel.set_offline()
+            return None
         token_value = token_data["value"]
         token_signature = token_data["signature"]
         # using the token, query Twitch for a list of all available stream qualities
@@ -375,8 +387,9 @@ class Channel:
             except MinerException:
                 logger.log(CALL, f"AvailableDrops GQL call failed for channel: {self._login}")
             else:
+                available_info: JsonType = available_drops_campaigns["data"]["channel"] or {}
                 stream.drops_enabled = self._check_drops_enabled(
-                    available_drops_campaigns["data"]["channel"]["viewerDropCampaigns"] or []
+                    available_info.get("viewerDropCampaigns") or []
                 )
         return stream
 
@@ -445,7 +458,8 @@ class Channel:
         if self._stream is None:
             return False
         # get the stream url
-        stream_url = await self._stream.get_stream_url()
+        stream: Stream = self._stream
+        stream_url = await stream.get_stream_url()
         if stream_url is None:
             return False
         # fetch a list of chunks available to download for the stream
@@ -456,6 +470,8 @@ class Channel:
         ) as chunks_response:
             if chunks_response.status >= 400:
                 # if the stream goes OFFLINE, trying to get a list of chunks returns a 404
+                # the URL may have also expired, so get a new one for the next attempt
+                stream._stream_url = None
                 return False
             available_chunks: str = await chunks_response.text()
         # the response may contain some invalid JSON with duplicate double quotes
@@ -486,6 +502,7 @@ class Channel:
             # without downloading the actual stream data
             async with self._twitch.request("HEAD", stream_chunk_url) as head_response:
                 if head_response.status != 200:
+                    stream._stream_url = None
                     return False
         return True
 

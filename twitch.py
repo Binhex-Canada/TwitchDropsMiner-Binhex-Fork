@@ -24,6 +24,7 @@ from inventory import DropsCampaign
 from exceptions import (
     ExitRequest,
     GQLException,
+    GQLRequestRefused,
     ReloadRequest,
     LoginException,
     MinerException,
@@ -56,6 +57,7 @@ from constants import (
     STALL_BENCH,
     STALL_MINUTES,
     WATCH_INTERVAL,
+    WATCH_TIMEOUT,
     STALL_CONFIRM_WINDOW,
     State,
     ClientType,
@@ -74,6 +76,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("TwitchDrops")
 gql_logger = logging.getLogger("TwitchDrops.gql")
+# requested states that must not be replaced by a less urgent one, all others have an urgency of 0
+STATE_URGENCY: dict[State, int] = {State.INVENTORY_FETCH: 1, State.RESTART: 2, State.EXIT: 3}
 
 
 class SkipExtraJsonDecoder(json.JSONDecoder):
@@ -513,8 +517,9 @@ class _AuthState:
                         if response.status == 401:
                             # the access token we have is invalid - clear the cookie and reauth
                             logger.info("Restored session is invalid")
-                            assert client_info.CLIENT_URL.host is not None
-                            jar.clear_domain(client_info.CLIENT_URL.host)
+                            # NOTE: the cookie can be stored under more than one domain
+                            jar.clear(lambda morsel: morsel.key == "auth-token")
+                            self._delattrs("access_token")
                             continue
                         elif response.status == 200:
                             validate_response = await response.json()
@@ -548,6 +553,8 @@ class Twitch:
         # State management
         self._state: State = State.IDLE
         self._state_change = asyncio.Event()
+        # True from a state being requested, until the main loop starts to handle it
+        self._state_pending: bool = False
         self.wanted_games: list[Game] = []
         self.inventory: list[DropsCampaign] = []
         self._drops: dict[str, TimedDrop] = {}
@@ -661,9 +668,13 @@ class Twitch:
         return self._auth_state._logged_in.wait()
 
     def change_state(self, state: State) -> None:
-        if self._state is not State.EXIT:
-            # prevent state changing once we switch to exit state
+        # NOTE: The main loop uses this for its own next step too. Something more urgent may have
+        # been requested while it was busy, and that must not be lost.
+        # There's no way back from the exit state at all.
+        is_locked = self._state_pending or self._state is State.EXIT
+        if not is_locked or STATE_URGENCY.get(state, 0) >= STATE_URGENCY.get(self._state, 0):
             self._state = state
+            self._state_pending = True
         self._state_change.set()
 
     def state_change(self, state: State) -> abc.Callable[[], None]:
@@ -760,8 +771,11 @@ class Twitch:
         ])
         full_cleanup: bool = False
         channels: Final[OrderedDict[int, Channel]] = self.channels
+        # a fresh run handles any reload requested up until now
+        self._state_pending = False
         self.change_state(State.INVENTORY_FETCH)
         while True:
+            self._state_pending = False
             if self._state is State.IDLE:
                 if self.settings.dump:
                     self.gui.close()
@@ -1086,6 +1100,18 @@ class Twitch:
         with suppress(asyncio.TimeoutError):
             await asyncio.wait_for(self._watching_restart.wait(), timeout=delay)
 
+    async def _get_current_drop(self, channel: Channel) -> JsonType | None:
+        """
+        Returns the drop progress Twitch has counted on the channel, or None if there isn't any.
+        """
+        try:
+            context = await self.gql_request(
+                GQL_QUERIES["CurrentDrop"].with_variables({"channelID": str(channel.id)})
+            )
+        except GQLException:
+            return None
+        return (context["data"]["currentUser"] or {}).get("dropCurrentSession")
+
     @task_wrapper(critical=True)
     async def _watch_loop(self) -> NoReturn:
         interval: float = WATCH_INTERVAL.total_seconds()
@@ -1097,7 +1123,16 @@ class Twitch:
                 continue
             # logger.log(CALL, f"Sending watch payload to: {channel.name}")
             last_sent: float = time()
-            succeeded: bool = await channel.send_watch()
+            try:
+                # NOTE: requests are repeated for as long as the server has problems
+                succeeded: bool = await asyncio.wait_for(
+                    channel.send_watch(), WATCH_TIMEOUT.total_seconds()
+                )
+            except asyncio.TimeoutError:
+                succeeded = False
+                if channel._stream is not None:
+                    # this server doesn't work, ask for a new one
+                    channel._stream._stream_url = None
             if not succeeded:
                 logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
             # wait ~15 seconds for a progress update
@@ -1111,17 +1146,7 @@ class Twitch:
                 handled: bool = False
 
                 # Solution 1: use GQL to query for the currently mined drop status
-                try:
-                    context = await self.gql_request(
-                        GQL_QUERIES["CurrentDrop"].with_variables(
-                            {"channelID": str(channel.id)}
-                        )
-                    )
-                    drop_data: JsonType | None = (
-                        context["data"]["currentUser"]["dropCurrentSession"]
-                    )
-                except GQLException:
-                    drop_data = None
+                drop_data = await self._get_current_drop(channel)
                 if drop_data is not None:
                     gql_drop: TimedDrop | None = self._drops.get(drop_data["dropID"])
                     if gql_drop is not None and gql_drop.can_earn(channel):
@@ -1439,6 +1464,10 @@ class Twitch:
                             f"{stream_after.drops_enabled and '✔' or '❌'})"
                         )
                     self.change_state(State.CHANNEL_SWITCH)
+                elif stream_before.game != channel.game:
+                    # Channel stays ONLINE, and we can still watch it, but its new game
+                    # may be of a lower priority - see if there's a better channel now
+                    self.change_state(State.CHANNEL_SWITCH)
                 else:
                     # Channel stays ONLINE, and we can still watch it - no change
                     pass
@@ -1486,14 +1515,7 @@ class Twitch:
             await asyncio.sleep(4)
             if watching_channel is not None:
                 for attempt in range(8):
-                    context = await self.gql_request(
-                        GQL_QUERIES["CurrentDrop"].with_variables(
-                            {"channelID": str(watching_channel.id)}
-                        )
-                    )
-                    drop_data: JsonType | None = (
-                        context["data"]["currentUser"]["dropCurrentSession"]
-                    )
+                    drop_data = await self._get_current_drop(watching_channel)
                     if drop_data is None or drop_data["dropID"] != drop.id:
                         break
                     await asyncio.sleep(2)
@@ -1708,11 +1730,18 @@ class Twitch:
                             handled_error = True
                             break
 
+                        if message.startswith("Failed to fetch from Subgraph"):
+                            # a temporary problem between Twitch's own servers
+                            logger.warning(f"Retrying {message} for {operation_name}")
+                            force_retry = True
+                            handled_error = True
+                            break
+
                     if not handled_error:
                         raise GQLException(response_json["errors"])
                 # Other error handling
                 elif "error" in response_json:
-                    raise GQLException(
+                    raise GQLRequestRefused(
                         f"{response_json.get('error', 'GQL error')}: "
                         f"{response_json.get('message', 'No message')}"
                     )
@@ -1757,9 +1786,14 @@ class Twitch:
             ]
         )
         fetched_data: dict[str, JsonType] = {
-            (campaign_data := response_json["data"]["user"]["dropCampaign"])["id"]: campaign_data
+            campaign_data["id"]: campaign_data
             for response_json in response_list
+            if (campaign_data := (response_json["data"]["user"] or {}).get("dropCampaign"))
         }
+        # a campaign can't be used without its details, it's tried again with the next reload
+        for campaign_id in campaign_ids.keys() - fetched_data.keys():
+            logger.warning(f"Skipping campaign {campaign_id}: Twitch sent no details")
+            del campaign_ids[campaign_id]
         return self._merge_data(campaign_ids, fetched_data)
 
     async def fetch_campaign_catalog(self) -> dict[str, JsonType]:
@@ -1999,6 +2033,7 @@ class Twitch:
         campaigns.sort(key=lambda c: c.eligible, reverse=True)
 
         self._drops.clear()
+        self._campaigns.clear()
         self.gui.inv.clear()
         self.inventory.clear()
         self._mnt_triggers.clear()
@@ -2218,7 +2253,9 @@ class Twitch:
                 for coro in asyncio.as_completed(available_gql_tasks):
                     response_list = await coro
                     for response_json in response_list:
-                        available_info: JsonType = response_json["data"]["channel"]
+                        available_info: JsonType | None = response_json["data"]["channel"]
+                        if available_info is None:
+                            continue
                         acl_available_drops_map[int(available_info["id"])] = (
                             available_info["viewerDropCampaigns"] or []
                         )

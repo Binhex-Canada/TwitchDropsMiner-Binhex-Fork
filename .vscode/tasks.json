@@ -6,7 +6,7 @@
         {
             "label": "Build App",
             "type": "shell",
-            "command": "build.bat --nopause",
+            "command": "./build.sh --nopause",
             "problemMatcher": [],
             "group": {
                 "kind": "build",
@@ -15,16 +15,6 @@
             "presentation": {
                 "showReuseMessage": false
             }
-        },
-        {
-            "label": "Build and Pack App",
-            "type": "shell",
-            "command": "pack.bat",
-            "problemMatcher": [],
-            "presentation": {
-                "showReuseMessage": false
-            },
-            "dependsOn": ["Build App"]
         }
     ]
 }

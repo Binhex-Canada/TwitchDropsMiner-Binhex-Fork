@@ -1,6 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- handle -->
-  <line x1="250" y1="820" x2="672" y2="368" stroke="#FFFFFF" stroke-width="76" stroke-linecap="round"/>
-  <!-- double-pointed head, curved away from the handle -->
-  <path d="M 452 145 Q 828 196 908 572 Q 640 420 452 145 Z" fill="#FFFFFF"/>
+<defs>
+<linearGradient id="wood" gradientUnits="userSpaceOnUse" x1="0" y1="-36" x2="0" y2="36"><stop offset="0" stop-color="#FFD9A0"/><stop offset="0.35" stop-color="#E9A557"/><stop offset="1" stop-color="#9A5522"/></linearGradient>
+<linearGradient id="wrap" gradientUnits="userSpaceOnUse" x1="0" y1="-42" x2="0" y2="42"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.4" stop-color="#D9CCF5"/><stop offset="1" stop-color="#8F78C8"/></linearGradient>
+<linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="-52" x2="0" y2="52"><stop offset="0" stop-color="#FFF0B8"/><stop offset="0.45" stop-color="#FFC94D"/><stop offset="1" stop-color="#B87412"/></linearGradient>
+<linearGradient id="hi" gradientUnits="userSpaceOnUse" x1="470" y1="150" x2="900" y2="560"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#F3F5FF"/><stop offset="1" stop-color="#CDD5EE"/></linearGradient>
+<linearGradient id="lo" gradientUnits="userSpaceOnUse" x1="470" y1="150" x2="900" y2="560"><stop offset="0" stop-color="#C9D2EC"/><stop offset="0.5" stop-color="#8E9BC4"/><stop offset="1" stop-color="#5F6C98"/></linearGradient>
+</defs>
+<g transform="translate(250 820) rotate(-46.97)">
+<rect x="0" y="-34" width="720" height="68" rx="26" fill="url(#wood)"/>
+<path d="M 250 -10 L 560 -10 M 300 12 L 610 12" stroke="#7A3F14" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" fill="none"/>
+<path d="M 24 -40 L 54 -40 L 66 40 L 36 40 Z" fill="url(#wrap)"/>
+<path d="M 64 -40 L 94 -40 L 106 40 L 76 40 Z" fill="url(#wrap)"/>
+<path d="M 104 -40 L 134 -40 L 146 40 L 116 40 Z" fill="url(#wrap)"/>
+<path d="M 144 -40 L 174 -40 L 186 40 L 156 40 Z" fill="url(#wrap)"/>
+<path d="M 184 -40 L 214 -40 L 226 40 L 196 40 Z" fill="url(#wrap)"/>
+<rect x="-22" y="-44" width="44" height="88" rx="16" fill="url(#gold)"/>
+</g>
+<path d="M 440 132 Q 838 186 920 584 Q 768 292 440 132 Z" fill="url(#hi)"/>
+<path d="M 440 132 Q 768 292 920 584 Q 636 420 440 132 Z" fill="url(#lo)"/>
+<g transform="translate(250 820) rotate(-46.97)">
+<rect x="606" y="-52" width="122" height="104" rx="18" fill="url(#gold)"/>
+<rect x="640" y="-52" width="10" height="104" fill="#8A5209" fill-opacity="0.45"/><rect x="684" y="-52" width="10" height="104" fill="#8A5209" fill-opacity="0.45"/>
+</g>
 </svg>

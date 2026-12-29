@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
+from http.cookies import SimpleCookie
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import Mock, patch
@@ -14,7 +15,10 @@ from PIL import Image
 
 import cache
 import gui
-from channel import Channel
+import twitch
+from channel import Channel, Stream
+from constants import State
+from exceptions import GQLException, GQLRequestRefused
 from inventory import TimedDrop
 from utils import rotating_log_handler
 
@@ -118,6 +122,180 @@ class AsyncRegressionTests(unittest.IsolatedAsyncioTestCase):
         manager._close_requested.set()
         with self.assertRaises(gui.ExitRequest):
             await gui.GUIManager.coro_unless_closed(manager, asyncio.Event().wait())
+
+
+def bare_twitch(**attrs):
+    """A Twitch object without its GUI, session or saved user data."""
+    miner = object.__new__(twitch.Twitch)
+    miner.__dict__.update(
+        dict(_state=State.IDLE, _state_change=asyncio.Event(), _state_pending=False), **attrs
+    )
+    return miner
+
+
+class StateRegressionTests(unittest.TestCase):
+    def request(self, *states):
+        miner = bare_twitch()
+        for state in states:
+            miner.change_state(state)
+        self.assertTrue(miner._state_change.is_set())
+        return miner._state
+
+    def test_busy_main_loop_does_not_lose_urgent_requests(self):
+        for urgent in (State.INVENTORY_FETCH, State.RESTART, State.EXIT):
+            self.assertIs(self.request(urgent, State.CHANNEL_SWITCH), urgent)
+        self.assertIs(self.request(State.INVENTORY_FETCH, State.RESTART), State.RESTART)
+        self.assertIs(self.request(State.RESTART, State.EXIT), State.EXIT)
+        self.assertIs(self.request(State.GAMES_UPDATE, State.CHANNEL_SWITCH), State.CHANNEL_SWITCH)
+
+    def test_handled_request_can_be_followed_by_the_next_step(self):
+        miner = bare_twitch()
+        miner.change_state(State.INVENTORY_FETCH)
+        miner._state_pending = False  # the main loop picks it up
+        miner.change_state(State.GAMES_UPDATE)
+        self.assertIs(miner._state, State.GAMES_UPDATE)
+
+    def test_exit_is_final_even_after_being_handled(self):
+        miner = bare_twitch(_state=State.EXIT)
+        miner.change_state(State.RESTART)
+        self.assertIs(miner._state, State.EXIT)
+
+    def test_watched_channel_changing_game_looks_for_a_better_one(self):
+        channel = Mock(game="B")
+        miner = bare_twitch(watching_channel=NS(get_with_default=lambda _: channel),
+                            can_watch=lambda _: True, change_state=Mock())
+        miner.on_channel_update(channel, NS(game="B"), NS(game="B"))
+        miner.change_state.assert_not_called()
+        miner.on_channel_update(channel, NS(game="A"), NS(game="B"))
+        miner.change_state.assert_called_once_with(State.CHANNEL_SWITCH)
+
+
+class TwitchAnswerTests(unittest.IsolatedAsyncioTestCase):
+    def channel(self, gql=None, request=None):
+        miner = NS(settings=NS(available_drops_check=True), gui=NS(channels=Mock()),
+                   gql_request=gql, request=request, on_channel_update=Mock(), _campaigns={})
+        channel = Channel(miner, id=1, login="example")
+        channel._stream = Stream(channel, id=2, game=None, viewers=3, title="")
+        return channel
+
+    async def test_refused_stream_only_takes_its_channel_offline(self):
+        answers = [{"data": {"streamPlaybackAccessToken": None}}, GQLException("forbidden")]
+        for answer in answers:
+            async def gql(op):
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            channel = self.channel(gql)
+            with self.assertLogs("TwitchDrops"):
+                self.assertFalse(await channel.send_watch())
+            self.assertFalse(channel.online)
+            channel._twitch.on_channel_update.assert_called_once()
+
+    async def test_invalid_login_is_not_hidden(self):
+        async def gql(op):
+            raise GQLRequestRefused("Unauthorized")
+        with self.assertRaises(GQLRequestRefused):
+            await self.channel(gql).send_watch()
+
+    async def test_expired_stream_url_is_renewed(self):
+        for playlist, chunk in [(403, 200), (200, 403)]:
+            @asynccontextmanager
+            async def request(method, url, **kwargs):
+                yield NS(status=playlist if method == "GET" else chunk,
+                         text=lambda: asyncio.sleep(0, result="#EXTM3U\nhttps://a/1.ts"))
+            channel = self.channel(request=request)
+            channel._stream._stream_url = "https://a/list.m3u8"
+            self.assertFalse(await channel.send_watch())
+            self.assertIsNone(channel._stream._stream_url)
+
+    async def test_missing_drop_data_is_not_an_error(self):
+        async def gql(op):
+            return {"data": {"currentUser": None}}
+        miner = bare_twitch(gql_request=gql)
+        self.assertIsNone(await miner._get_current_drop(NS(id=1)))
+
+        async def stream_gql(op):
+            if op["operationName"] == "DropsHighlightService_AvailableDrops":
+                return {"data": {"channel": None}}
+            return {"data": {"user": {
+                "displayName": "Example", "broadcastSettings": {"game": None, "title": ""},
+                "stream": {"id": "2", "viewersCount": 3}}}}
+        self.assertFalse((await self.channel(stream_gql).get_stream()).drops_enabled)
+
+    async def test_campaign_without_details_is_skipped(self):
+        async def gql(ops):
+            return [{"data": {"user": {"dropCampaign": None}}}, {"data": {"user": None}},
+                    {"data": {"user": {"dropCampaign": {"id": "c", "name": "C"}}}}]
+
+        async def auth():
+            return NS(user_id=1)
+        miner = bare_twitch(gql_request=gql, get_auth=auth)
+        with self.assertLogs("TwitchDrops", "WARNING"):
+            result = await miner.fetch_campaigns([(c, {"id": c}) for c in "abc"])
+        self.assertEqual(result, {"c": {"id": "c", "name": "C"}})
+
+    async def test_subgraph_errors_are_retried(self):
+        answers = [{"errors": [{"message": "Failed to fetch from Subgraph 'x'."}]}, {"data": 1}]
+
+        @asynccontextmanager
+        async def request(*args, **kwargs):
+            yield NS(json=lambda: asyncio.sleep(0, result=answers.pop(0)))
+
+        async def auth():
+            return NS(headers=lambda **_: {})
+        miner = bare_twitch(request=request, get_auth=auth, _client_type=NS(USER_AGENT=""),
+                            _qgl_limiter=twitch.RateLimiter(capacity=5, window=1))
+        with patch.object(twitch, "ExponentialBackoff", lambda **_: iter([0, 0])), \
+                self.assertLogs("TwitchDrops", "WARNING"):
+            self.assertEqual(await miner.gql_request({"operationName": "X"}), {"data": 1})
+        self.assertFalse(answers)
+
+    async def test_stuck_server_does_not_block_watching(self):
+        class Done(BaseException):
+            pass
+        channel = NS(online=True, name="x", _stream=NS(_stream_url="old"),
+                     send_watch=lambda: asyncio.Event().wait())
+
+        async def get():
+            return channel
+
+        def progress():
+            raise Done
+        miner = bare_twitch(watching_channel=NS(get=get),
+                            gui=NS(progress=NS(minute_almost_done=progress)))
+        with patch.object(twitch, "WATCH_TIMEOUT", twitch.timedelta(seconds=.01)), \
+                patch.object(twitch, "min", lambda a, b: b, create=True):
+            with self.assertRaises(Done):
+                await asyncio.wait_for(miner._watch_loop(), 5)
+        self.assertIsNone(channel._stream._stream_url)
+
+    async def test_invalid_session_is_removed_from_every_domain(self):
+        jar = twitch.aiohttp.CookieJar()
+        site = twitch.URL("https://www.twitch.tv")
+        for domain in ("www.twitch.tv", "twitch.tv"):
+            jar.update_cookies({"auth-token": "old"}, twitch.URL(f"https://{domain}"))
+        jar.update_cookies(SimpleCookie("auth-token=old; Domain=twitch.tv"), site)
+
+        @asynccontextmanager
+        async def request(method, url, headers):
+            good = headers["Authorization"] == "OAuth new"
+            yield NS(status=200 if good else 401,
+                     json=lambda: asyncio.sleep(0, result={"client_id": "id", "user_id": "7"}))
+
+        async def session():
+            return NS(cookie_jar=jar)
+
+        async def login():
+            return "new"
+        app = NS(_client_type=NS(CLIENT_URL=site, CLIENT_ID="id"), gui=Mock(),
+                 get_session=session, request=request)
+        auth = twitch._AuthState(app)
+        auth.device_id = "device"
+        auth._browser_login = login
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(twitch, "COOKIES_PATH", Path(folder) / "cookies.jar"):
+            await auth.validate()
+        self.assertEqual((auth.access_token, auth.user_id), ("new", 7))
 
 
 def png(color):

@@ -36,13 +36,16 @@ if sys.platform == "darwin":
 
 from translate import _
 from cache import ImageCache
+from version import __version__
 from exceptions import MinerException, ExitRequest
 from utils import resource_path, set_root_icon, webopen, task_wrapper, Game, _T
 from constants import (
     MAX_INT,
+    FORK_URL,
     SELF_PATH,
     IS_PACKAGED,
     SCRIPTS_PATH,
+    ORIGINAL_URL,
     WINDOW_TITLE,
     LOGGING_LEVELS,
     MAX_WEBSOCKETS,
@@ -2734,15 +2737,15 @@ class HelpTab:
         ttk.Label(about, text="Repository: ", anchor="e").grid(column=0, row=1, sticky="nsew")
         LinkLabel(
             about,
-            link="https://github.com/DevilXD/TwitchDropsMiner",
-            text="https://github.com/DevilXD/TwitchDropsMiner",
+            link=ORIGINAL_URL,
+            text=ORIGINAL_URL,
         ).grid(column=1, row=1, sticky="nsew")
         # About - this fork
         ttk.Label(about, text="This fork: ", anchor="e").grid(column=0, row=2, sticky="nsew")
         LinkLabel(
             about,
-            link="https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork",
-            text="https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork",
+            link=FORK_URL,
+            text=FORK_URL,
         ).grid(column=1, row=2, sticky="nsew")
         ttk.Label(about, text="About this fork: ", anchor="ne").grid(column=0, row=3, sticky="nsew")
         ttk.Label(
@@ -2844,6 +2847,50 @@ class HelpTab:
 ##########################################
 
 
+def show_mac_about() -> None:
+    """
+    Shows the standard macOS About window, with a mention of the fork and the original project.
+    """
+    paragraph = AppKit.NSMutableParagraphStyle.alloc().init()
+    paragraph.setAlignment_(AppKit.NSTextAlignmentCenter)
+    style = {
+        AppKit.NSFontAttributeName: AppKit.NSFont.systemFontOfSize_(
+            AppKit.NSFont.smallSystemFontSize()
+        ),
+        AppKit.NSForegroundColorAttributeName: AppKit.NSColor.labelColor(),
+        AppKit.NSParagraphStyleAttributeName: paragraph,
+    }
+    credits = AppKit.NSMutableAttributedString.alloc().init()
+    for text, link in (
+        ("Binhex-Fork, by Binhex-Canada\n", None),
+        ("View this fork on GitHub\n\n", FORK_URL),
+        ("Based on Twitch Drops Miner, created by DevilXD\n", None),
+        ("View the original project\n\n", ORIGINAL_URL),
+        ("This fork isn't affiliated with or endorsed by DevilXD.", None),
+    ):
+        attributes = style if link is None else {**style, AppKit.NSLinkAttributeName: link}
+        credits.appendAttributedString_(
+            AppKit.NSAttributedString.alloc().initWithString_attributes_(text, attributes)
+        )
+    if IS_PACKAGED:
+        icon = AppKit.NSWorkspace.sharedWorkspace().iconForFile_(
+            AppKit.NSBundle.mainBundle().bundlePath()
+        )
+    else:
+        # when started from source, macOS would show the Python icon
+        icon = AppKit.NSImage.alloc().initWithContentsOfFile_(
+            str(resource_path("icons/pickaxe.icns"))
+        )
+    app = AppKit.NSApplication.sharedApplication()
+    app.orderFrontStandardAboutPanelWithOptions_({
+        AppKit.NSAboutPanelOptionApplicationIcon: icon,
+        AppKit.NSAboutPanelOptionApplicationName: "Twitch Drops Miner",
+        AppKit.NSAboutPanelOptionApplicationVersion: __version__,
+        AppKit.NSAboutPanelOptionVersion: "",  # otherwise it repeats the version in brackets
+        AppKit.NSAboutPanelOptionCredits: credits,
+    })
+
+
 class GUIManager:
     def __init__(self, twitch: Twitch):
         self._twitch: Twitch = twitch
@@ -2856,6 +2903,8 @@ class GUIManager:
             # Cmd+Q, the app menu and the Dock's Quit would otherwise exit right away,
             # skipping the closing sequence that saves the settings
             root.createcommand("tk::mac::Quit", self.close)
+            # the app menu's About item calls this, if it exists
+            root.createcommand("tkAboutDialog", show_mac_about)
         # root.resizable(False, True)
         set_root_icon(root, resource_path("icons/pickaxe.ico"))
         root.title(WINDOW_TITLE)  # window title

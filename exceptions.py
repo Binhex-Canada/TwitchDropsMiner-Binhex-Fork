@@ -92,3 +92,9 @@ class GQLException(RequestException):
     """
     def __init__(self, message: str):
         super().__init__(message)
+
+
+class GQLRequestRefused(GQLException):
+    """
+    Raised when Twitch refuses the entire GQL request, for example because of an invalid login.
+    """

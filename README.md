@@ -34,22 +34,26 @@ A native app for Apple Silicon Macs running macOS 27 or newer.
 - **Your data:** settings, login and cache live in `~/Library/Application Support/TwitchDropsMiner`, so replacing the app with a new version keeps them.
 - **Browser:** logging in needs Google Chrome installed (Chromium, Brave or Microsoft Edge also work).
 
-### What's new in 16.0.8
+### What's new in 16.0.9
 
 See the [changelog](CHANGELOG.md) for the full release notes.
 
-- Updated Pillow from 12.3.0 to 13.0.0 and setuptools from 84.0.0 to 84.2.1. The app bundles Python 3.12.16.
-- Progress corrections stay between zero and the required minutes. Excluded games stay hidden even if they are also on your priority list, unless you turn on the excluded-games filter.
-- Fixed stale channel highlights during reload, duplicate list selections, invalid proxy ports and background tasks left waiting on shutdown.
-- The watched channel now has readable text in both themes. The minimum window size follows theme changes.
-- Cards requesting the same artwork share a download. Closing one card leaves the others running. Missing or broken images can be retried, and different solid-color icons stay distinct.
-- Optional file logging rotates at 5 MiB and keeps three backups.
-- Automated regression tests run before packaging in GitHub Actions using Python 3.12.
+- One stream or campaign that Twitch refuses or sends no data for no longer closes the app. It's skipped, and the miner carries on.
+- Expired stream links are renewed right away, and a stream server that doesn't answer can't hold up mining for more than a minute.
+- Reload and logout requests made while the miner is busy are no longer lost. A lost hourly reload could also stop all later ones.
+- If the watched channel changes to a lower priority game, the miner looks for a better channel.
+- An expired login is now cleared fully, so the browser login opens instead of an error.
+- More of Twitch's temporary errors are retried, and ended campaigns no longer stay in memory.
+- Added the missing Hungarian translations.
+- Redrew the app icon with more detail, in light and dark versions.
+- The macOS About window now mentions this fork and links to it and the original project.
+- Updated the bundled Python packages, including the one used for browser login.
 
-Thanks to [Noa3](https://github.com/Noa3) for the fixes proposed in [#1244](https://github.com/DevilXD/TwitchDropsMiner/pull/1244) and [#1242](https://github.com/DevilXD/TwitchDropsMiner/pull/1242). The shared image download and log rotation work also draws on ideas from [#1222](https://github.com/DevilXD/TwitchDropsMiner/pull/1222).
+Thanks to [alex-messer](https://github.com/alex-messer/TwitchDropTimeMiner), [davidcristian](https://github.com/davidcristian/TwitchDropsMiner), [DavidYaacov](https://github.com/DavidYaacov/TwitchDropsMiner), [Ephemeral-Dust](https://github.com/Ephemeral-Dust/TwitchDropsMiner), [kdcao1](https://github.com/kdcao1/TwitchDropsMiner) and [NobodySan97](https://github.com/NobodySan97/TwitchDropsMiner), whose forks these fixes are adapted from, and to robot2006 for the [Hungarian translations](https://github.com/DevilXD/TwitchDropsMiner/pull/1239).
 
 ### Earlier changes in this fork
 
+- **Fixes from 16.0.8:** progress corrections, excluded games, channel highlights, duplicate list selections, proxy ports, shutdown and theme readability. Cards share artwork downloads, and optional log files are limited in size. Thanks to [Noa3](https://github.com/Noa3) for [#1244](https://github.com/DevilXD/TwitchDropsMiner/pull/1244) and [#1242](https://github.com/DevilXD/TwitchDropsMiner/pull/1242); some of the work also draws on ideas from [#1222](https://github.com/DevilXD/TwitchDropsMiner/pull/1222).
 - **Remembers the window's position and size** between launches, on any connected display. If that display is gone, the window opens in the default spot instead (idea from [Nagyhoho1234's fork](https://github.com/Nagyhoho1234/TwitchDropsMiner)).
 - **Your login is better protected:** the cookies file that holds your Twitch login, and the settings file, can now only be read by your own macOS user account, and debug logs no longer contain your login token, passwords or proxy credentials. Settings are also written fully to disk before replacing the old file, so a crash can't leave it empty (from [shaolinnexus's fork](https://github.com/shaolinnexus/TwitchDropsMiner)).
 - **Waits when Twitch says "too many requests"** and tries again (after the delay Twitch asks for, if it gives one), instead of treating it as a failed request (from [shaolinnexus's fork](https://github.com/shaolinnexus/TwitchDropsMiner)).

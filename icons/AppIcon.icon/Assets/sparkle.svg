@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="glow" gradientUnits="userSpaceOnUse" x1="0" y1="220" x2="0" y2="700"><stop offset="0" stop-color="#FFFBEA"/><stop offset="1" stop-color="#FFE08A"/></linearGradient>
+</defs>
+<path d="M 232 226 Q 243.84 288.16 306 300 Q 243.84 311.84 232 374 Q 220.16 311.84 158 300 Q 220.16 288.16 232 226 Z" fill="url(#glow)"/>
+<path d="M 356 418 Q 361.44 446.56 390 452 Q 361.44 457.44 356 486 Q 350.56 457.44 322 452 Q 350.56 446.56 356 418 Z" fill="url(#glow)"/>
+<path d="M 930 600 Q 936.4 633.6 970 640 Q 936.4 646.4 930 680 Q 923.6 646.4 890 640 Q 923.6 633.6 930 600 Z" fill="url(#glow)"/>
+<path d="M 560 612 Q 564.48 635.52 588 640 Q 564.48 644.48 560 668 Q 555.52 644.48 532 640 Q 555.52 635.52 560 612 Z" fill="url(#glow)"/>
+</svg>
