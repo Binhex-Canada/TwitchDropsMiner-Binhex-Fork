@@ -1,8 +1,29 @@
-# Twitch MacOS Drops Miner (Binhex-Fork)
+<div align="center">
 
-> **This is a fork** of [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner), created by DevilXD and contributors, and based on the work from [pull request #1180](https://github.com/DevilXD/TwitchDropsMiner/pull/1180). **This fork is ONLY for Apple Silicon (arm64) Macs running macOS 27 or newer.** It is not built, tested or supported on Windows, Linux or Intel Macs - use the [original project](https://github.com/DevilXD/TwitchDropsMiner) for those platforms. It is not affiliated with or endorsed by the original author. Original code is licensed under the MIT License, see [LICENSE](LICENSE).
+<img src="docs/icon.png" width="160" alt="App icon: a pickaxe over teal crystals">
 
-This application allows you to AFK mine timed Twitch drops, without having to worry about switching channels when the one you were watching goes offline, claiming the drops, or even receiving the stream data itself. This helps you save on bandwidth and hassle.
+# Twitch Drops Miner for Mac
+
+**Earns timed Twitch drops for you, claims them, and switches channels automatically, without playing any video.**<br>
+A native app for Apple Silicon Macs running macOS 27 or newer.
+
+### [⬇ Download the latest version](https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork/releases/latest)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
+  <img alt="Main tab: mining a drop, with campaign and drop progress and the channel list" src="docs/screenshots/main-light.png">
+</picture>
+
+</div>
+
+### Install
+
+1. [Download the latest version](https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork/releases/latest): get the `mac-arm64.zip` file under **Assets**, and open it to unzip the app.
+2. Drag the app to your **Applications** folder.
+3. The app isn't notarized by Apple, so macOS blocks the first launch. Open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**. If that doesn't work, see [Notes about the macOS build](#notes-about-the-macos-build).
+4. Log in to Twitch in the browser window that opens.
+
+> This is a fork (Binhex-Fork) of [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner), created by DevilXD and contributors, and based on the work from [pull request #1180](https://github.com/DevilXD/TwitchDropsMiner/pull/1180). It isn't affiliated with or endorsed by DevilXD. The original code is licensed under the MIT License, see [LICENSE](LICENSE). For Windows, Linux or Intel Macs, use the [original project](https://github.com/DevilXD/TwitchDropsMiner).
 
 ### Compatibility:
 
@@ -64,18 +85,13 @@ Every several seconds, the application pretends to watch a particular stream by 
 
 ### Usage:
 
-- Download and unzip [the latest release](https://github.com/DevilXD/TwitchDropsMiner/releases) - it's recommended to keep it in the folder it comes in.
+- Download and unzip [the latest release](https://github.com/Binhex-Canada/TwitchDropsMiner-Binhex-Fork/releases/latest), then move the app to your Applications folder.
 - Run it and log in to your Twitch account in the Chrome window it opens; the window closes by itself once you're logged in.
 - After a successful login, the app should fetch a list of all available campaigns and games you can mine drops for - you can then select and add games of choice to the Priority List available on the Settings tab, and then press on the `Reload` button to start processing. It will fetch a list of all applicable streams it can watch, and start mining right away. You can also manually switch to a different channel as needed.
 - If you wish to keep the miner occupied with mining anything it can, beyond what you've selected via the Priority List, you can use the Priority Mode setting to specify the mining order for the rest of the games.
 - Make sure to link your Twitch account to game accounts on the [campaigns page](https://www.twitch.tv/drops/campaigns), to enable more games to be mined.
 
 ### Pictures:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/main-dark.png">
-  <img alt="Main tab: mining a drop, with campaign and drop progress and the channel list" src="docs/screenshots/main-light.png">
-</picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/inventory-dark.png">
@@ -110,7 +126,7 @@ Every several seconds, the application pretends to watch a particular stream by 
 
 - The macOS version is packaged using PyInstaller into a standalone `.app` bundle, distributed as a ZIP archive.
 - Since this application is not signed with a paid Apple Developer Certificate, **macOS Gatekeeper will block it** on the first run (saying it "The application is damaged and can't be opened").
-  - **To fix this**: Either open the Terminal in the folder the app is in (or navigating with `cd path/to/folder`) and enter `xattr -cr Twitch Drops Miner (by DevilXD).app` or just type `xattr -cr ` (make sure to put a space at the end), drag and drop the `Twitch Drops Miner (by DevilXD).app` file into the terminal window (this will auto-fill the path) and enter
+  - **To fix this**: Either open the Terminal in the folder the app is in (or navigating with `cd path/to/folder`) and enter `xattr -cr "Twitch Drops Miner (by DevilXD).app"` or just type `xattr -cr ` (make sure to put a space at the end), drag and drop the `Twitch Drops Miner (by DevilXD).app` file into the terminal window (this will auto-fill the path) and enter
 - Persistent files (like `cookies.jar`, `settings.json`, `lock.file` and the `cache` folder) are stored in `~/Library/Application Support/TwitchDropsMiner` (in Finder, choose Go > Go to Folder and paste that path), so they're kept when the app is replaced with a new version.
 
 ### Advanced Usage:
